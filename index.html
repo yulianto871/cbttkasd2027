@@ -127,7 +127,16 @@ const url=v=>/^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/.test(v||'
 let sb,S={cfg:{},kec:[],stat:{},pkt:[],tok:null,me:null,peserta:null,view:'dash'},TS,TM,E,AS={soal:[],pid:0},LB={m:'',n:''};
 const MAPEL=['Matematika','Bahasa Indonesia'],LET='ABCDEFGH',KAT=['Benar|Salah','Tepat|Kurang Tepat','Sesuai|Tidak Sesuai'];
 const TIPE={pg:'Pilihan Ganda',mcma:'Pilihan Ganda Kompleks (MCMA)',kategori:'Pilihan Ganda Kategori'};
-async function call(a,p){const {data,error}=await sb.rpc('api',{action:a,p:Object.assign({},p||{},{token:S.tok})});if(error)throw new Error(error.message);return data}
+/* Penanda acak disimpan di akhir judul paket: "Judul [[acak:so]]" (s=acak soal, o=acak opsi).
+   Kolom judul sudah pasti tersimpan di database, jadi centang acak tidak hilang walau SQL tidak diubah. */
+const ACK=/\s*\[\[acak:([so]*)\]\]\s*$/;
+const yes=v=>v===true||v===1||v==='t'||v==='true'||v==='1';
+function normP(x){if(!x||typeof x!='object')return x;const j=String(x.judul==null?'':x.judul),m=j.match(ACK);
+if(m){x.judul=j.replace(ACK,'');x.acakSoal=m[1].indexOf('s')>=0;x.acakOpsi=m[1].indexOf('o')>=0}
+else{x.acakSoal=yes(x.acakSoal!==undefined?x.acakSoal:x.acak_soal);x.acakOpsi=yes(x.acakOpsi!==undefined?x.acakOpsi:x.acak_opsi)}return x}
+function tagJ(j,so,op){j=String(j||'').replace(ACK,'').trim();return(so||op)?j+' [[acak:'+(so?'s':'')+(op?'o':'')+']]':j}
+async function call(a,p){const {data,error}=await sb.rpc('api',{action:a,p:Object.assign({},p||{},{token:S.tok})});if(error)throw new Error(error.message);
+if(data&&typeof data=='object'){if(a=='publik'&&Array.isArray(data.paket))data.paket.forEach(normP);if(a=='ambil_tes'&&data.paket)normP(data.paket)}return data}
 function toast(m,e,ms){const t=$('#toast');t.textContent=m;t.className=e?'e':'';t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',ms||4000)}
 async function T(f){try{return await f()}catch(e){toast(e.message||String(e),1)}}
 function modal(h){$('#modal').innerHTML=`<div class="mb" onclick="if(event.target==this)closeM()"><div class="md"><button class="x" onclick="closeM()">×</button>${h}</div></div>`}
@@ -166,7 +175,12 @@ function acakMap(){try{const m=JSON.parse(S.cfg.acak_paket||'{}');return m&&type
 function acakOf(x,extra){let s=false,o=false;[x,extra].forEach(r=>Object.keys(r||{}).forEach(k=>{const n=k.replace(/[_\s]/g,'');if(/^acak(nomor)?soal$/i.test(n)&&TF(r[k]))s=true;if(/^acak(opsi|pilihan|jawaban)$/i.test(n)&&TF(r[k]))o=true}));
 const m=acakMap()[x&&x.id];if(m){if(m.s)s=true;if(m.o)o=true}return{s,o}}
 const MX=()=>{const v=parseInt(S.cfg.maxPelanggaran);return isNaN(v)?3:v};
-function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function hsh(t){let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+/* acak deterministik: seed = id peserta + id paket, jadi tiap siswa & tiap paket berbeda, tetapi tetap sama bila halaman dimuat ulang */
+function shuf(a,seed){const r=rng(hsh(String(seed))),b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
+function sisaDet(d,pk){const tot=Math.round((+pk.durasi||0)*60);let v=[d.sisa,d.sisa_detik,d.sisaDetik,d.remaining].map(x=>x==null||x===''?NaN:Number(x)).find(x=>isFinite(x));
+if(v!==undefined&&tot>0&&v>tot*1.5&&v/1000<=tot*1.05)v=v/1000;return v}
 function intro(id){const x=S.pkt.find(p=>p.id==id),mx=MX();
 $('#app').innerHTML=`<div class="card intro" style="max-width:640px;margin:auto"><div class="mascot">🦉</div><h2 style="text-align:center">Siap mengerjakan?</h2><p class="sub" style="text-align:center;color:var(--r)">${esc(x.mapel)} – ${esc(x.judul)}</p>
 <p style="text-align:center"><span class="pill pub">📝 ${x.jml} soal</span> <span class="pill pub">⏰ ${x.durasi} menit</span> <span class="pill pub">1️⃣ hanya satu kali</span></p><ul style="line-height:1.8">
@@ -177,17 +191,24 @@ ${mx>0?`<li>Tes berjalan dalam layar penuh. Tetap di halaman tes ya! Berpindah t
 function goFs(){const el=document.documentElement;if(TS&&TS.on&&MX()>0&&el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen().catch(()=>{})}
 function mulai(id){const el=document.documentElement;if(MX()>0&&el.requestFullscreen)el.requestFullscreen().catch(()=>{});
 T(async()=>{let d;try{d=await call('ambil_tes',{paket_id:id,peserta_id:S.peserta.id})}catch(e){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});throw e}
-const pk=d.paket;let soal=d.soal.map(q=>Object.assign(q,{perm:q.opsi.map((_,i)=>i)}));
-let fp={};try{fp=((await call('publik',{peserta_id:S.peserta.id})).paket||[]).find(x=>x.id==id)||{}}catch(e){}
-const fl=(a,b)=>[pk,fp].some(o=>{const v=o&&(o[a]!==undefined?o[a]:o[b]);return v===true||v==='true'||v==='t'||v===1||v==='1'});
-const aO=fl('acakOpsi','acak_opsi'),aS=fl('acakSoal','acak_soal');pk.acakOpsi=aO;pk.acakSoal=aS;
-if(aO)soal.forEach(q=>q.perm=shuf(q.perm));if(aS)soal=shuf(soal);
-TS={pk,soal,i:0,A:{},end:Date.now()+d.sisa*1000,viol:0,log:[],t0:Date.now(),on:true,fs:!!document.fullscreenElement,last:0};
-document.body.classList.add('testmode');nav();tick();TM=setInterval(tick,1000);rT();
+const pk=d.paket,pid=S.peserta.id,fx=S.pkt.find(x=>x.id==id)||{};let soal=d.soal.map(q=>Object.assign(q,{perm:q.opsi.map((_,i)=>i)}));
+const aO=!!(pk.acakOpsi||fx.acakOpsi),aS=!!(pk.acakSoal||fx.acakSoal);pk.acakOpsi=aO;pk.acakSoal=aS;
+const seed=pid+'|'+id;
+if(aO)soal.forEach(q=>q.perm=shuf(q.perm,seed+'|o|'+q.id));if(aS)soal=shuf(soal,seed+'|s');
+/* hitung sisa waktu: utamakan nilai server, cadangan dari penyimpanan lokal, terakhir durasi paket */
+const tot=Math.round((+pk.durasi||+fx.durasi||30)*60),ek='cbt_end_'+pid+'_'+id,ak='cbt_ans_'+pid+'_'+id;let sisa=sisaDet(d,pk),loc=NaN;
+try{loc=parseInt(localStorage.getItem(ek))}catch(e){}
+if(sisa===undefined||!isFinite(sisa)){sisa=isFinite(loc)&&d.reload>0?Math.max(0,(loc-Date.now())/1000):tot}
+const end=Date.now()+sisa*1000;try{localStorage.setItem(ek,String(Math.round(end)))}catch(e){}
+let A={};if(d.reload>0){try{A=JSON.parse(localStorage.getItem(ak))||{}}catch(e){}}
+TS={pk,soal,i:0,A,end,tot,ek,ak,viol:0,log:[],t0:Date.now(),on:true,fs:!!document.fullscreenElement,last:0};
+document.body.classList.add('testmode');nav();clearInterval(TM);rT();tick();TM=setInterval(tick,1000);
 if(d.reload>0)toast('Tes dimuat ulang: waktu tetap berjalan dan dicatat ('+d.reload+'x).',1)})}
-function tick(){const s=Math.max(0,Math.round((TS.end-Date.now())/1000)),e=$('#tm');if(e)e.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<=0&&TS&&TS.on&&!TS.sending){clearInterval(TM);selesai(true)}}
-function rT(){const q=TS.soal[TS.i],n=TS.soal.length,mx=MX(),ans=TS.soal.filter(isAns).length;
-$('#app').innerHTML=`<div class="testbar"><div class="tt"><b>${TS.pk.mapel=='Matematika'?'📐':'📚'} ${esc(TS.pk.mapel)}</b><small>${esc(TS.pk.judul)}</small></div><span id="tm" class="timer"></span></div>
+function tick(){if(!TS||!isFinite(TS.end))return;const s=Math.max(0,Math.ceil((TS.end-Date.now())/1000)),e=$('#tm');
+if(e){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),c=s%60,p=v=>String(v).padStart(2,'0');e.textContent=(h?h+':':'')+p(m)+':'+p(c);e.style.background=s<=60?'#8f0b21':''}
+if(s<=0&&TS.on&&!TS.sending){clearInterval(TM);selesai(true)}}
+function rT(){try{localStorage.setItem(TS.ak,JSON.stringify(TS.A))}catch(e){}const q=TS.soal[TS.i],n=TS.soal.length,mx=MX(),ans=TS.soal.filter(isAns).length;
+$('#app').innerHTML=`<div class="testbar"><div class="tt"><b>${TS.pk.mapel=='Matematika'?'📐':'📚'} ${esc(TS.pk.mapel)}</b><small>${esc(TS.pk.judul)}</small></div><div class="row" style="gap:8px;flex-wrap:nowrap"><span id="tm" class="timer"></span><button class="btn sm" onclick="selesai()">✅ Selesaikan Ujian</button></div></div>
 <div class="prog"><i style="width:${ans/n*100}%"></i></div><p class="hint" style="margin-top:6px">Soal ${TS.i+1} dari ${n} · sudah dijawab ${ans} ${ans==n?'🎉':'💪'}</p>
 ${mx>0&&!document.fullscreenElement&&document.documentElement.requestFullscreen?`<p class="hint"><button class="b2 sm" onclick="goFs()">⛶ Masuk layar penuh</button></p>`:''}${TS.viol?`<div class="card" style="border-color:var(--r);padding:10px">⚠ Pelanggaran tercatat: <b>${TS.viol}</b>${mx?` dari ${mx}`:''}</div>`:''}<div class="card">${qHTML(q,TS.i+1,TS.A,'play','t')}</div>
 <div class="nums">${TS.soal.map((x,i)=>`<button class="${i==TS.i?'cur':''} ${isAns(x)?'done':''}" onclick="TS.i=${i};rT()">${i+1}</button>`).join('')}</div>
@@ -199,7 +220,7 @@ function setC(id,i,v){const q=TS.soal.find(x=>x.id==id),a=TS.A[id]||q.opsi.map((
 function selesai(auto){if(!TS||!TS.on||TS.sending)return;const kosong=TS.soal.filter(q=>!isAns(q)).length;if(!auto&&!confirm(kosong?`Masih ada ${kosong} soal belum dijawab. Kirim sekarang?`:'Kirim jawaban sekarang?'))return;
 closeM();TS.sending=true;clearInterval(TM);
 T(async()=>{try{const r=await call('kirim',{paket_id:TS.pk.id,peserta_id:S.peserta.id,jawaban:TS.A,pelanggaran:TS.viol,log:TS.log.slice(0,50)});
-TS.on=false;document.body.classList.remove('testmode');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});nav();const h=await call('hasil',{id:r.id});
+TS.on=false;try{localStorage.removeItem(TS.ak);localStorage.removeItem(TS.ek)}catch(e){}document.body.classList.remove('testmode');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});nav();const h=await call('hasil',{id:r.id});
 window._R=h;showResult(h)}
 catch(e){TS.sending=false;$('#app').innerHTML=`<div class="card" style="max-width:520px;margin:auto"><h3>Gagal mengirim jawaban</h3><p>${esc(e.message)}</p><div class="row"><button class="btn" onclick="selesai(true)">Kirim ulang</button><button class="b2" onclick="TS.on=false;document.body.classList.remove('testmode');nav();vDaftar()">Keluar</button></div></div>`}})}
 
@@ -212,7 +233,7 @@ function flag(r){if(!TS||!TS.on||TS.sending||MX()<=0)return;const n=Date.now();i
 if(TS.viol>=MX()){toast('Batas pelanggaran tercapai. Jawaban dikirim otomatis.',1);return selesai(true)}
 modal(`<div style="text-align:center"><div class="mascot">🙈</div><h3 style="color:var(--r)">Ups! Tetap fokus ya</h3><p>${esc(r)}.<br>Pelanggaran <b>${TS.viol}</b> dari ${MX()} sudah dicatat dan bisa dilihat pengawas. Pada pelanggaran ke-${MX()}, jawabanmu otomatis dikirim.</p><p><button class="btn lg" onclick="closeM();goFs()">Kembali ke tes 💪</button></p></div>`)}
 const act=()=>TS&&TS.on;
-document.addEventListener('visibilitychange',()=>{if(act()&&document.hidden)flag('Berpindah tab/aplikasi')});
+document.addEventListener('visibilitychange',()=>{if(act()){tick();if(document.hidden)flag('Berpindah tab/aplikasi')}});
 window.addEventListener('blur',()=>{if(act())setTimeout(()=>{if(document.activeElement&&document.activeElement.tagName=='IFRAME')return;flag('Jendela kehilangan fokus')},60)});
 document.addEventListener('fullscreenchange',()=>{if(!act())return;if(document.fullscreenElement)TS.fs=true;else if(TS.fs)flag('Keluar dari layar penuh')});
 ['copy','cut','paste','contextmenu','selectstart','dragstart'].forEach(e=>document.addEventListener(e,ev=>{if(act()){ev.preventDefault();if(e=='copy'||e=='cut'||e=='paste')flag('Mencoba '+(e=='paste'?'menempel':'menyalin')+' teks')}}));
@@ -279,7 +300,7 @@ T(async()=>{await({paket:aPaket,soal:aSoal,cfg:aCfg,hasil:aHasil,analisis:aAnali
 async function aPaket(){const d=await call('publik');S.pkt=d.paket;
 $('#ap').innerHTML=`<p class="hint">Murid hanya dapat mengerjakan paket yang berstatus <b>Dirilis</b>. Paket harus memiliki soal sebelum dirilis.</p>`+MAPEL.map(m=>`<div class="card tw"><h3>${m}</h3><table><tr><th>Paket</th><th>Judul</th><th>Durasi (mnt)</th><th>Soal</th><th>Acak soal</th><th>Acak opsi</th><th>Status</th><th>Aksi</th></tr>${d.paket.filter(x=>x.mapel==m).map(x=>`<tr><td>${x.nomor}</td><td><input id="pj${x.id}" value="${esc(x.judul)}"></td><td><input id="pd${x.id}" type="number" min="1" value="${x.durasi}" style="width:80px"></td><td>${x.jml}</td><td><input type="checkbox" id="as${x.id}" ${x.acakSoal?'checked':''}></td><td><input type="checkbox" id="ao${x.id}" ${x.acakOpsi?'checked':''}></td><td><span class="pill ${x.rilis?'pub':''}">${x.rilis?'Dirilis':'Belum dirilis'}</span></td>
 <td><button class="${x.rilis?'b2':'btn'} sm" onclick="rilis(${x.id},${!x.rilis})">${x.rilis?'Tutup Tes':'Rilis Tes'}</button> <button class="b2 sm" onclick="svP(${x.id})">Simpan</button> <button class="b2 sm" onclick="kelola(${x.id})">Kelola Soal</button> <button class="b2 sm" onclick="resetP(${x.id})">Reset Nilai</button></td></tr>`).join('')}</table></div>`).join('')}
-function svP(id){T(async()=>{await call('paket_set',{id,judul:$('#pj'+id).value,durasi:+$('#pd'+id).value,acakSoal:$('#as'+id).checked,acakOpsi:$('#ao'+id).checked});toast('Paket disimpan');aPaket()})}
+function svP(id){T(async()=>{const as=$('#as'+id).checked,ao=$('#ao'+id).checked;await call('paket_set',{id,judul:tagJ($('#pj'+id).value,as,ao),durasi:+$('#pd'+id).value,acakSoal:as,acakOpsi:ao});toast('Paket disimpan'+(as||ao?' (pengacakan aktif)':''));aPaket()})}
 function rilis(id,v){if(!confirm(v?'Rilis paket ini? Murid dapat langsung mengerjakannya.':'Tutup paket ini? Murid tidak dapat memulai tes baru.'))return;T(async()=>{await call('paket_set',{id,rilis:v});toast(v?'Paket dirilis':'Paket ditutup');aPaket()})}
 function resetP(id){if(confirm('Hapus SEMUA nilai peserta pada paket ini? Tindakan ini tidak dapat dibatalkan.'))T(async()=>{await call('hasil_reset',{paket_id:id});toast('Nilai paket direset')})}
 function kelola(id){AS.pid=id;vAdmin('soal')}
