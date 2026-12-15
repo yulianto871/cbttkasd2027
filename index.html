@@ -82,7 +82,14 @@ td{padding:9px;border-bottom:2px solid var(--soft);vertical-align:top}
 .pod{display:flex;justify-content:center;align-items:flex-end;gap:12px;margin:10px 0 20px}
 .pd{flex:1;max-width:210px;background:#fff;border:3px solid var(--pink);border-radius:22px;padding:14px 8px;text-align:center;display:flex;flex-direction:column;gap:2px}.pd b{word-break:break-word}.pd small{color:var(--m)}
 .pd.p0{border-color:var(--r);padding-top:26px;box-shadow:var(--sh);background:var(--soft)}.pd.p1{padding-top:18px}.md2{font-size:42px}.pd .sc{font-family:'Baloo 2',sans-serif;font-size:30px;color:var(--r)}
-.ed{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.ed .pv{position:sticky;top:90px}
+.ed{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.ed .pv{position:sticky;top:90px;max-height:calc(100vh - 110px);overflow:auto;padding:12px 14px}
+.pv h3{font-size:16px;margin:0 0 6px}.pv #lp{font-size:13px}
+.pv .stim{font-size:13px;padding:8px 10px;margin-bottom:8px;line-height:1.4}.pv .stim iframe{height:200px}.pv .stim img{max-height:160px}
+.pv .chart{max-width:260px}.pv .qt{font-size:14px;margin:4px 0 6px;line-height:1.4}.pv .qn{min-width:24px;height:24px;font-size:13px;margin-right:6px}
+.pv .hint{font-size:12px;margin:0 0 4px}.pv .opt{font-size:13px;padding:5px 9px;margin:5px 0;gap:8px;border-width:2px;border-radius:12px}
+.pv .opt>b{min-width:22px;height:22px;font-size:12px}.pv .opt input[type=radio],.pv .opt input[type=checkbox]{width:16px;height:16px}
+.pv .opimg{max-height:80px}.pv .opt .chart{max-width:200px}.pv .opt .dt{font-size:12px}.pv .dt th,.pv .dt td{padding:3px 8px;font-size:12px}
+.pv table{font-size:12px}.pv td,.pv th{padding:4px 6px}.pv .katex{font-size:1em}
 .mb{position:fixed;inset:0;background:rgba(40,0,8,.5);z-index:20;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
 .md{background:#fff;border-radius:26px;padding:24px;width:100%;max-width:760px;position:relative;border:4px solid var(--pink)}.x{position:absolute;right:14px;top:8px;border:0;background:none;font-size:30px;cursor:pointer;color:var(--r)}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#2b2b33;color:#fff;padding:12px 22px;border-radius:99px;z-index:50;display:none;max-width:90vw;font-weight:700}#toast.e{background:var(--r)}
@@ -104,7 +111,7 @@ td{padding:9px;border-bottom:2px solid var(--soft);vertical-align:top}
 .opt .chart{max-width:340px}.opt .dt{font-size:15px}.stim>.hint{margin:0 0 6px}
 @media print{body.testmode{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:760px){.hero,.ed,.g2{grid-template-columns:1fr}.ed .pv{position:static}.hero{padding:22px}.pod{gap:6px}.opt{font-size:17px}}
+@media(max-width:760px){.hero,.ed,.g2{grid-template-columns:1fr}.ed .pv{position:static;max-height:none}.hero{padding:22px}.pod{gap:6px}.opt{font-size:17px}}
 </style></head><body>
 <header><span id="brand">CBT TKA SD</span><nav id="nav"></nav></header>
 <main id="app">Memuat…</main>
